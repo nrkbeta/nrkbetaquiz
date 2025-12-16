@@ -1,5 +1,14 @@
+
+
+var currentQuizNode;
+var currentFormNode;
+
 document.addEventListener('DOMContentLoaded', function(){
   var NRKBCQ = 'nrkbetaquiz';
+  var timeLeft = 10;
+var timer;
+
+  
   
   var parseQuiz = function(str){
     try{return JSON.parse(decodeURIComponent(str || ''))}
@@ -26,9 +35,37 @@ document.addEventListener('DOMContentLoaded', function(){
     input.value = value;
     return label;
   };
+  var startTimer = function(){
+  clearInterval(timer);
+  timeLeft = 10;
+
+  var timerNode = document.getElementById('timer');
+  if(timerNode){
+    timerNode.textContent = timeLeft;
+  }
+
+  timer = setInterval(function(){
+    timeLeft--;
+
+    if(timerNode){
+      timerNode.textContent = timeLeft;
+    }
+
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      alert("Time's up!");
+      removeQuiz(currentQuizNode, currentFormNode);
+    }
+  }, 1000);
+};
+
   
   var buildQuiz = function(quizNode){
     var formNode = quizNode.nextElementSibling;
+    currentQuizNode = quizNode;
+currentFormNode = formNode;
+startTimer();
+
     var errorText = quizNode.getAttribute('data-' + NRKBCQ + '-error');
     var questions = parseQuiz(quizNode.getAttribute('data-' + NRKBCQ));
     var correctId = NRKBCQ + location.pathname + questions.map(function(q){return q.correct}).join('');
@@ -54,6 +91,8 @@ document.addEventListener('DOMContentLoaded', function(){
       var failure = !correct && checked.filter(Boolean).length === questions.length;
       
       if(correct){
+        clearInterval(timer);
+
         localStorage.setItem(correctId, correctId);
         removeQuiz(quizNode, formNode);
       }else if(failure){
