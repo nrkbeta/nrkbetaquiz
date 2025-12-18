@@ -1,105 +1,156 @@
-<?php
-/*
-Plugin Name: NRKBeta Know2Comment
-Version: 1.0.0
-Plugin URI: https://nrkbeta.no/
-Author: Henrik Lied and Eirik Backer, Norwegian Broadcasting Corporation
-Description: Require the user to answer a quiz to be able to post comments.
-*/
+jQuery(document).ready(function ($) {
 
+  let currentIndex = 0;
+  let timer;
+  let timeLeft = 10;
+  let questions = [];
+  let score = 0;
+  let totalQuestions = 15;
 
-define('NRKBCQ', 'nrkbetaquiz');
-define('NRKBCQ_NONCE', NRKBCQ . '-nonce');
+  const quizBank = {
 
-add_action('wp_enqueue_scripts', function(){
-  wp_enqueue_script(NRKBCQ, plugins_url('nrkbetaquiz.js', __FILE__));
-  wp_enqueue_style(NRKBCQ, plugins_url('nrkbetaquiz.css', __FILE__));
-});
+    easy: {
+      time: 5,
+      questions: [
+        { q: "What is WordPress?", options: ["Database", "CMS", "OS"], correct: 1 },
+        { q: "WordPress uses which language?", options: ["PHP", "Java", "Python"], correct: 0 },
+        { q: "WordPress is free?", options: ["Yes", "No", "Paid"], correct: 0 },
+        { q: "Themes control?", options: ["Design", "Server", "DB"], correct: 0 },
+        { q: "Plugins add?", options: ["Features", "Errors", "Hosting"], correct: 0 }
+      ]
+        
+    },
 
-add_action('comment_form_before', 'nrkbetaquiz_form');
-function nrkbetaquiz_form(){ ?>
-    <div style="font-weight:bold; margin-bottom:10px;">
-  Time left: <span id="timer">10</span> seconds
-</div>
+    medium: {
+      time: 5,
+      questions: [
+        { q: "Which file loads WordPress?", options: ["wp-load.php", "index.php", "config.php"], correct: 0 },
+        { q: "Which table stores posts?", options: ["wp_posts", "wp_users", "wp_meta"], correct: 0 },
+        { q: "Which hook runs first?", options: ["init", "wp_loaded", "plugins_loaded"], correct: 2 },
+        { q: "Which editor is default?", options: ["Classic", "Gutenberg", "TinyMCE"], correct: 1 },
+        { q: "WordPress is written in?", options: ["PHP", "NodeJS", "Python"], correct: 0 }
+        
+      ]
+    },
 
-  <div class="<?php echo NRKBCQ; ?>"
-    data-<?php echo NRKBCQ; ?>="<?php echo esc_attr(rawurlencode(json_encode(get_post_meta(get_the_ID(), NRKBCQ)))); ?>"
-    data-<?php echo NRKBCQ; ?>-error="<?php echo esc_attr(__('You have not answered the quiz correctly. Try again.', NRKBCQ)); ?>">
-    <h2>Would you like to comment? Please answer some quiz questions from the story.</h2>
-    <p>
-      We care about our comments.
-      That's why we want to make sure that everyone who comments have actually read the story.
-      Answer a couple of questions from the story to unlock the comment form.
-    </p>
-    <noscript>Please <a href="http://enable-javascript.com/" target="_blank" style="text-decoration:underline">enable javascript</a> to comment</noscript>
-  </div>
-<?php }
-
-add_action('add_meta_boxes', 'nrkbetaquiz_add');
-function nrkbetaquiz_add(){
-  add_meta_box(NRKBCQ, 'CommentQuiz', 'nrkbetaquiz_edit', 'post', 'side', 'high');
-}
-
-function nrkbetaquiz_edit($post){
-  $questions = array_pad(get_post_meta($post->ID, NRKBCQ), 1, array());
-  $addmore = esc_html(__('Add question +', NRKBCQ));
-  $correct = esc_html(__('Correct', NRKBCQ));
-  $answer = esc_attr(__('Answer', NRKBCQ));
-
-  foreach($questions as $index => $question){
-    $title = __('Question', NRKBCQ) . ' ' . ($index + 1);
-    $text = esc_attr(empty($question['text'])? '' : $question['text']);
-    $name = NRKBCQ . '[' . $index . ']';
-
-    echo '<div style="margin-bottom:1em;padding-bottom:1em;border-bottom:1px solid #eee">';
-    echo '<label><strong>' . $title . ':</strong><br><input type="text" name="' . $name . '[text]" value="' . $text . '"></label>';
-    for($i = 0; $i<3; $i++){
-      $check = checked($i, isset($question['correct'])? intval($question['correct']) : 0, false);
-      $value = isset($question['answer'][$i])? esc_attr($question['answer'][$i]) : '';
-
-      echo '<br><input type="text" name="' . $name . '[answer][' . $i . ']" placeholder="' . $answer . '" value="' . $value . '">';
-      echo '<label><input type="radio" name="' . $name . '[correct]" value="' . $i . '"' . $check . '> ' . $correct . '</label>';
+    hard: {
+      time: 15,
+      questions: [
+        { q: "Which function runs DB queries?", options: ["wpdb()", "$wpdb", "query_db()"], correct: 1 },
+        { q: "REST API endpoint starts with?", options: ["/api/", "/wp-json/", "/json/"], correct: 1 },
+        { q: "Nonce is used for?", options: ["Security", "Caching", "Speed"], correct: 0 },
+        { q: "Which file defines DB credentials?", options: ["wp-config.php", "config.php", ".env"], correct: 0 },
+        { q: "Which hook is for AJAX?", options: ["wp_ajax", "ajax_call", "wp_call"], correct: 0 },
+        
+      ]
     }
-    echo '</div>';
-  }
-  echo '<button class="button" type="button" data-' . NRKBCQ . '>' . $addmore . '</button>';
+  };
 
-  ?><script>
-    document.addEventListener('click', function(event){
-      if(event.target.hasAttribute('data-<?php echo NRKBCQ; ?>')){
-        var button = event.target;
-        var index = [].indexOf.call(button.parentNode.children, button);
-        var clone = button.previousElementSibling.cloneNode(true);
-        var title = clone.querySelector('strong');
+  function startTimer() {
+    clearInterval(timer);
+    // Set time based on selected difficulty
+    const difficulty = $("#difficulty").val();
+    timeLeft = quizBank[difficulty].time;
+    $("#timer").text(timeLeft);
 
-        title.textContent = title.textContent.replace(/\d+/, index + 1);
-        [].forEach.call(clone.querySelectorAll('input'), function(input){
-          input.name = input.name.replace(/\d+/, index);  //Update index
-          if(input.type === 'text')input.value = '';      //Reset value
-        });
-        button.parentNode.insertBefore(clone, button);    //Insert in DOM
+    timer = setInterval(() => {
+      timeLeft--;
+      $("#timer").text(timeLeft);
+
+      if (timeLeft <= 0) {
+        clearInterval(timer);
+        nextQuestion();
       }
-    });
-  </script>
-  <?php wp_nonce_field(NRKBCQ, NRKBCQ_NONCE);
-}
+    }, 1000);
+  }
 
-add_action('save_post', 'nrkbetaquiz_save', 10, 3);
-function nrkbetaquiz_save($post_id, $post, $update){
-  if(isset($_POST[NRKBCQ], $_POST[NRKBCQ_NONCE]) && wp_verify_nonce($_POST[NRKBCQ_NONCE], NRKBCQ)){
-    delete_post_meta($post_id, NRKBCQ);                         //Clean up previous quiz meta
-    foreach($_POST[NRKBCQ] as $k=>$v){
-      if($v['text'] && array_filter($v['answer'], 'strlen')){   //Only save filled in questions
-
-        // Sanitizing data input
-        foreach ( $v as $key => $value ) {
-          $key = wp_kses_post( $key );
-          $value = wp_kses_post( $value );
-          $v[$key] = $value;
+  function loadQuestion() {
+    if (currentIndex >= questions.length) {
+      $("#question").html("<b>Quiz Finished!</b><br>Final Score: " + score + "/" + totalQuestions);
+      $("#options").empty();
+      $("#timer").text("0");
+      
+      // Show restart option
+      setTimeout(() => {
+        if (confirm("Quiz finished! Your score: " + score + "/" + totalQuestions + "\n\nStart new quiz?")) {
+          resetQuiz();
         }
-
-        add_post_meta($post_id, NRKBCQ, $v);
-      }
+      }, 500);
+      
+      return;
     }
+
+    const q = questions[currentIndex];
+    $("#question").text((currentIndex + 1) + ". " + q.q);
+    $("#options").empty();
+
+    q.options.forEach((opt, i) => {
+      $("#options").append(
+        `<div class="option" data-index="${i}">${opt}</div>`
+      );
+    });
+
+    startTimer();
   }
-}
+
+  function nextQuestion() {
+    currentIndex++;
+    loadQuestion();
+  }
+
+  function updateScoreDisplay() {
+    $("#currentScore").text(score);
+    $("#totalQuestions").text(totalQuestions);
+  }
+
+  function resetQuiz() {
+    currentIndex = 0;
+    score = 0;
+    $("#quizArea").hide();
+    $("#startQuiz").show();
+    $("#currentScore").text("0");
+    $("#question").empty();
+    $("#options").empty();
+    $("#timer").text("5");
+  }
+
+  $(document).on("click", ".option", function () {
+    clearInterval(timer);
+
+    const selected = $(this).data("index");
+    const correct = questions[currentIndex].correct;
+
+    if (selected === correct) {
+      $(this).css("background", "#b6f7b6");
+      score++;
+      updateScoreDisplay();
+    } else {
+      $(this).css("background", "#f7b6b6");
+      $(`.option[data-index="${correct}"]`).css("background", "#b6f7b6");
+    }
+
+    $(".option").css("pointer-events", "none");
+
+    setTimeout(nextQuestion, 1000);
+  });
+
+  $("#startQuiz").on("click", function () {
+    // Get selected difficulty
+    const difficulty = $("#difficulty").val();
+    
+    // Load questions based on selected difficulty
+    questions = quizBank[difficulty].questions;
+    totalQuestions = questions.length;
+    
+    currentIndex = 0;
+    score = 0;
+
+    updateScoreDisplay();
+
+    $("#quizArea").show();
+    $(this).hide();
+
+    loadQuestion();
+  });
+
+});
