@@ -1,66 +1,156 @@
-document.addEventListener('DOMContentLoaded', function(){
-  var NRKBCQ = 'nrkbetaquiz';
-  
-  var parseQuiz = function(str){
-    try{return JSON.parse(decodeURIComponent(str || ''))}
-    catch(err){return []}
+jQuery(document).ready(function ($) {
+
+  let currentIndex = 0;
+  let timer;
+  let timeLeft = 10;
+  let questions = [];
+  let score = 0;
+  let totalQuestions = 15;
+
+  const quizBank = {
+
+    easy: {
+      time: 5,
+      questions: [
+        { q: "What is WordPress?", options: ["Database", "CMS", "OS"], correct: 1 },
+        { q: "WordPress uses which language?", options: ["PHP", "Java", "Python"], correct: 0 },
+        { q: "WordPress is free?", options: ["Yes", "No", "Paid"], correct: 0 },
+        { q: "Themes control?", options: ["Design", "Server", "DB"], correct: 0 },
+        { q: "Plugins add?", options: ["Features", "Errors", "Hosting"], correct: 0 }
+      ]
+        
+    },
+
+    medium: {
+      time: 5,
+      questions: [
+        { q: "Which file loads WordPress?", options: ["wp-load.php", "index.php", "config.php"], correct: 0 },
+        { q: "Which table stores posts?", options: ["wp_posts", "wp_users", "wp_meta"], correct: 0 },
+        { q: "Which hook runs first?", options: ["init", "wp_loaded", "plugins_loaded"], correct: 2 },
+        { q: "Which editor is default?", options: ["Classic", "Gutenberg", "TinyMCE"], correct: 1 },
+        { q: "WordPress is written in?", options: ["PHP", "NodeJS", "Python"], correct: 0 }
+        
+      ]
+    },
+
+    hard: {
+      time: 15,
+      questions: [
+        { q: "Which function runs DB queries?", options: ["wpdb()", "$wpdb", "query_db()"], correct: 1 },
+        { q: "REST API endpoint starts with?", options: ["/api/", "/wp-json/", "/json/"], correct: 1 },
+        { q: "Nonce is used for?", options: ["Security", "Caching", "Speed"], correct: 0 },
+        { q: "Which file defines DB credentials?", options: ["wp-config.php", "config.php", ".env"], correct: 0 },
+        { q: "Which hook is for AJAX?", options: ["wp_ajax", "ajax_call", "wp_call"], correct: 0 },
+        
+      ]
+    }
   };
 
-  var removeQuiz = function(quizNode, formNode){
-    quizNode.style.height = quizNode.offsetHeight + 'px';
-    formNode.style.height = formNode.scrollHeight + 'px';
-    quizNode.style.height = '0px';
-    setTimeout(function(){
-      quizNode.style.display = 'none';
-      formNode.style.height = 'auto';
-    }, 500);
-  };
+  function startTimer() {
+    clearInterval(timer);
+    // Set time based on selected difficulty
+    const difficulty = $("#difficulty").val();
+    timeLeft = quizBank[difficulty].time;
+    $("#timer").text(timeLeft);
 
-  var buildAnswer = function(text, name, value){
-    var label = document.createElement('label');
-    var input = label.appendChild(document.createElement('input'));
-    var title = label.appendChild(document.createTextNode(text));
+    timer = setInterval(() => {
+      timeLeft--;
+      $("#timer").text(timeLeft);
 
-    input.type = 'radio';
-    input.name = name;
-    input.value = value;
-    return label;
-  };
-  
-  var buildQuiz = function(quizNode){
-    var formNode = quizNode.nextElementSibling;
-    var errorText = quizNode.getAttribute('data-' + NRKBCQ + '-error');
-    var questions = parseQuiz(quizNode.getAttribute('data-' + NRKBCQ));
-    var correctId = NRKBCQ + location.pathname + questions.map(function(q){return q.correct}).join('');
-    var errorNode = document.createElement('h3').appendChild(document.createTextNode(errorText)).parentNode;
-    var container = document.createElement('div');
-    
-    if(localStorage.getItem(correctId) === correctId){  //Skip quiz if already solved
-      return quizNode.parentNode.removeChild(quizNode);
+      if (timeLeft <= 0) {
+        clearInterval(timer);
+        nextQuestion();
+      }
+    }, 1000);
+  }
+
+  function loadQuestion() {
+    if (currentIndex >= questions.length) {
+      $("#question").html("<b>Quiz Finished!</b><br>Final Score: " + score + "/" + totalQuestions);
+      $("#options").empty();
+      $("#timer").text("0");
+      
+      // Show restart option
+      setTimeout(() => {
+        if (confirm("Quiz finished! Your score: " + score + "/" + totalQuestions + "\n\nStart new quiz?")) {
+          resetQuiz();
+        }
+      }, 500);
+      
+      return;
     }
 
-    questions.forEach(function(question, index){
-      container.appendChild(document.createElement('h2')).textContent = question.text;  //Render title
-      question.answer
-        .map(function(key, val){return key && buildAnswer(key, NRKBCQ + index, val)})
-        .sort(function(){return 0.5 - Math.random()})
-        .forEach(function(node){node && container.appendChild(node)});
+    const q = questions[currentIndex];
+    $("#question").text((currentIndex + 1) + ". " + q.q);
+    $("#options").empty();
+
+    q.options.forEach((opt, i) => {
+      $("#options").append(
+        `<div class="option" data-index="${i}">${opt}</div>`
+      );
     });
 
-    quizNode.appendChild(container);
-    quizNode.addEventListener('change', function(){
-      var checked = questions.map(function(q,i){return container.querySelector('input[name="' + NRKBCQ + i + '"]:checked')});
-      var correct = questions.every(function(q,i){return checked[i] && Number(checked[i].value) === Number(q.correct)});
-      var failure = !correct && checked.filter(Boolean).length === questions.length;
-      
-      if(correct){
-        localStorage.setItem(correctId, correctId);
-        removeQuiz(quizNode, formNode);
-      }else if(failure){
-        container.appendChild(errorNode);
-      }
-    });
-  };
-  
-  [].forEach.call(document.querySelectorAll('.' + NRKBCQ), buildQuiz);
+    startTimer();
+  }
+
+  function nextQuestion() {
+    currentIndex++;
+    loadQuestion();
+  }
+
+  function updateScoreDisplay() {
+    $("#currentScore").text(score);
+    $("#totalQuestions").text(totalQuestions);
+  }
+
+  function resetQuiz() {
+    currentIndex = 0;
+    score = 0;
+    $("#quizArea").hide();
+    $("#startQuiz").show();
+    $("#currentScore").text("0");
+    $("#question").empty();
+    $("#options").empty();
+    $("#timer").text("5");
+  }
+
+  $(document).on("click", ".option", function () {
+    clearInterval(timer);
+
+    const selected = $(this).data("index");
+    const correct = questions[currentIndex].correct;
+
+    if (selected === correct) {
+      $(this).css("background", "#b6f7b6");
+      score++;
+      updateScoreDisplay();
+    } else {
+      $(this).css("background", "#f7b6b6");
+      $(`.option[data-index="${correct}"]`).css("background", "#b6f7b6");
+    }
+
+    $(".option").css("pointer-events", "none");
+
+    setTimeout(nextQuestion, 1000);
+  });
+
+  $("#startQuiz").on("click", function () {
+    // Get selected difficulty
+    const difficulty = $("#difficulty").val();
+    
+    // Load questions based on selected difficulty
+    questions = quizBank[difficulty].questions;
+    totalQuestions = questions.length;
+    
+    currentIndex = 0;
+    score = 0;
+
+    updateScoreDisplay();
+
+    $("#quizArea").show();
+    $(this).hide();
+
+    loadQuestion();
+  });
+
 });
